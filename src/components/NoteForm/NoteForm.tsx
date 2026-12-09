@@ -1,13 +1,16 @@
-import css from "./NoteForm.module.css";
 import { ErrorMessage, Field, Form, Formik } from "formik";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Yup from "yup";
+import { createNote } from "../../services/noteService";
 import type { CreateNoteInput } from "../../services/noteService";
 import type { NoteTag } from "../../types/note";
+import css from "./NoteForm.module.css";
 
 interface NoteFormProps {
-  onSubmit: (note: CreateNoteInput) => Promise<void>;
   onCancel: () => void;
+  onCreated: () => void;
 }
+
 const initialValues: CreateNoteInput = {
   title: "",
   content: "",
@@ -24,13 +27,22 @@ const validationSchema = Yup.object({
     .oneOf(["Todo", "Work", "Personal", "Meeting", "Shopping"])
     .required("Tag is required"),
 });
-export default function NoteForm({ onSubmit, onCancel }: NoteFormProps) {
+
+export default function NoteForm({ onCancel, onCreated }: NoteFormProps) {
+  const queryClient = useQueryClient();
+
+  const createNoteMutation = useMutation({
+    mutationFn: createNote,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notes"] }),
+  });
+
   return (
     <Formik<CreateNoteInput>
       initialValues={initialValues}
       validationSchema={validationSchema}
       onSubmit={async (values) => {
-        await onSubmit(values);
+        await createNoteMutation.mutateAsync(values);
+        onCreated();
       }}
     >
       {({ isSubmitting }) => (
@@ -68,6 +80,12 @@ export default function NoteForm({ onSubmit, onCancel }: NoteFormProps) {
             </Field>
             <ErrorMessage name="tag" component="span" className={css.error} />
           </div>
+
+          {createNoteMutation.isError && (
+            <p className={css.error}>
+              Could not create note. Please try again.
+            </p>
+          )}
 
           <div className={css.actions}>
             <button
